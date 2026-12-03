@@ -11,7 +11,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-
+use std::io::Read;
 use bon::Builder;
 use reqwest::{header, Client, StatusCode, Url};
 use serde::Deserialize;
@@ -47,15 +47,28 @@ impl SubjectToken {
 
     async fn read(&self) -> EdcResult<String> {
         match self {
-            SubjectToken::File(path) => tokio::fs::read_to_string(path)
-                .await
-                .map(|token| token.trim().to_string())
-                .map_err(|source| {
-                    auth_error(TokenExchangeError::SubjectToken {
-                        path: path.clone(),
-                        source,
-                    })
-                }),
+            SubjectToken::File(path) => {
+                let mut file = std::fs::File::open(path)
+                  .map_err(|source| {
+                      auth_error(TokenExchangeError::SubjectToken {
+                          path: path.clone(),
+                          source,
+                      })
+                  })?;
+                
+                let mut token = String::new();
+
+                file.read_to_string(&mut token)
+                  .map_err(|source| {
+                     auth_error(TokenExchangeError::SubjectToken {
+                         path: path.clone(),
+                         source,
+                     })
+                 })?;
+
+               Ok(token.trim().to_string())
+
+            },
             SubjectToken::Static(token) => Ok(token.clone()),
         }
     }
